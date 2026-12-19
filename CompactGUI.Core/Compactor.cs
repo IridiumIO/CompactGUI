@@ -12,6 +12,7 @@ public sealed class Compactor : ICompressor, IDisposable
 {
 
     private readonly string workingDirectory;
+    private readonly CompressionHistory history;
     private readonly HashSet<string> exclusionList;
     private readonly WOFCompressionAlgorithm wofCompressionAlgorithm;
     private readonly bool bypassLowDiskSpaceProtection;
@@ -21,9 +22,10 @@ public sealed class Compactor : ICompressor, IDisposable
 
     private Analyser _analyser;
 
-    public Compactor(string folderPath, WOFCompressionAlgorithm compressionLevel, string[] excludedFileTypes, Analyser analyser, bool bypassLowDiskSpaceProtection, ILogger<Compactor>? logger = null)
+    public Compactor(string folderPath, WOFCompressionAlgorithm compressionLevel, string[] excludedFileTypes, Analyser analyser, bool bypassLowDiskSpaceProtection, ILogger<Compactor>? logger = null, DirectoryInfo? dataFolder = null)
     {
         workingDirectory = folderPath;
+        history = new CompressionHistory(folderPath, dataFolder);
         exclusionList = new HashSet<string>(excludedFileTypes, StringComparer.OrdinalIgnoreCase);
         wofCompressionAlgorithm = compressionLevel;
         this.bypassLowDiskSpaceProtection = bypassLowDiskSpaceProtection;
@@ -55,6 +57,7 @@ public sealed class Compactor : ICompressor, IDisposable
 
         if (totalFilesSize == 0)
         {
+            history.Save();
             CompactorLog.CompressionCompleted(_logger, 0);
             progressMonitor?.Report(new CompressionProgress(100, ""));
             return true;
@@ -79,7 +82,11 @@ public sealed class Compactor : ICompressor, IDisposable
             CompactorLog.CompressionFailed(_logger, ex.Message);
             return false; 
         }
-        finally { sw.Stop();}
+        finally
+        {
+            sw.Stop();
+            history.Save();
+        }
 
         if (failedFileCount > 0)
         {
@@ -110,7 +117,12 @@ public sealed class Compactor : ICompressor, IDisposable
 
                 int result = PInvoke.WofSetFileDataLocation(fs,(uint)WOFHelper.WOF_PROVIDER_FILE, &compressionInfo, (uint)sizeof(WOFHelper.WOF_FILE_COMPRESSION_INFO_V1));
 
-                if (result >= 0 || result == ErrorCompressionNotBeneficialHResult) return FileOperationResult.Success;
+                if (result == ErrorCompressionNotBeneficialHResult)
+                {
+                    history.RecordNoSavings(filePath, fs, wofCompressionAlgorithm);
+                    return FileOperationResult.Success;
+                }
+                if (result >= 0) return FileOperationResult.Success;
                 if (FileOperationRecovery.IsInsufficientDiskSpaceHResult(result)) return FileOperationResult.InsufficientDiskSpace;
 
                 return FileOperationResult.Failed;
@@ -124,22 +136,12 @@ public sealed class Compactor : ICompressor, IDisposable
 
     public async Task<List<FileDetails>?> BuildWorkingFilesList()
     {
-        uint clusterSize = SharedMethods.GetClusterSize(workingDirectory);
-
-        
         var analysedFiles = await _analyser.GetAnalysedFilesAsync(runner.Token);
 
         if (analysedFiles is null) return null;
 
-        var excludedFiles = SkipListMatcher.GetExcludedFiles(workingDirectory, analysedFiles.Select(f => f.FileName), exclusionList);
-
-        return [.. analysedFiles
-                    .Where(fl =>
-                        fl.CompressionMode != wofCompressionAlgorithm
-                        && fl.UncompressedSize > clusterSize
-                        && !fl.Attributes.HasFlag(FileAttributes.SparseFile)
-                        && !excludedFiles.Contains(fl.FileName)
-                    )
+        history.Prune(analysedFiles);
+        return [.. SharedMethods.CompressionCandidates(workingDirectory, analysedFiles, wofCompressionAlgorithm, exclusionList, history)
                     .Select(fl => new FileDetails(fl.FileName, fl.UncompressedSize, fl.CompressedSize))];
     }
 

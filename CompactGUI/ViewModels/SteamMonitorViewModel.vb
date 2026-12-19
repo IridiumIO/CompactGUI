@@ -640,7 +640,7 @@ Public Class SteamMonitorViewModel : Inherits ObservableObject
                 game.HasInsufficientFreeSpace = Not Core.SharedMethods.HasSufficientFreeSpaceForCompression(game.GamePath,
                                                                                                                analysedFiles,
                                                                                                                Core.WOFHelper.WOFConvertCompressionLevel(game.SelectedCompressionOption.Mode),
-                                                                                                               Array.Empty(Of String)())
+                                                                                                               Array.Empty(Of String)(), _settingsService.DataFolder)
             End If
             game.HasInsufficientFreeSpaceForUncompression = Not Core.SharedMethods.HasSufficientFreeSpaceForCompression(game.GamePath,
                                                                                                                              analysedFiles,

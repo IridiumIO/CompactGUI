@@ -98,6 +98,14 @@ Public Class WatchedFolder
         Debug.WriteLine("Folder " & Folder & " has changed!")
     End Sub
 
+    ' A patch can replace or delete files without increasing the total size on disk.
+    Friend Property HasPendingFiles As Boolean
+
+    Friend Sub CheckPendingFiles(files As IEnumerable(Of Core.AnalysedFileDetails), dataFolder As DirectoryInfo)
+        HasPendingFiles = CompressionLevel <> Core.WOFCompressionAlgorithm.NO_COMPRESSION AndAlso
+            Core.SharedMethods.HasCompressionCandidates(Folder, files, CompressionLevel, If(SkipList, New List(Of String)), dataFolder)
+    End Sub
+
     ' --- Calculated Properties ---
     Public ReadOnly Property DecayPercentage As Decimal
         Get

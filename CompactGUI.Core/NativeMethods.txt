@@ -5,3 +5,5 @@ GetDiskFreeSpace
 SetThreadExecutionState
 GetShortPathName
 GetCompressedFileSizeW
+GetFileInformationByHandleEx
+FILE_BASIC_INFO

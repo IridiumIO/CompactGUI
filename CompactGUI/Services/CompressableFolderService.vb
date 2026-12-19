@@ -22,7 +22,7 @@ Public Class CompressableFolderService
         Dim bypassLowSpaceProtection = Application.GetService(Of ISettingsService).AppSettings.BypassLowSpaceProtection
         If Not bypassLowSpaceProtection AndAlso folder.HasInsufficientFreeSpace Then Return False
 
-        folder.Compressor = New Compactor(folder.FolderName, WOFHelper.WOFConvertCompressionLevel(folder.CompressionOptions.SelectedCompressionMode), GetSkipList(folder), folder.Analyser, bypassLowSpaceProtection, CompactorLogger)
+        folder.Compressor = New Compactor(folder.FolderName, WOFHelper.WOFConvertCompressionLevel(folder.CompressionOptions.SelectedCompressionMode), GetSkipList(folder), folder.Analyser, bypassLowSpaceProtection, CompactorLogger, Application.GetService(Of ISettingsService).DataFolder)
         Return Await RunCompressionAsync(folder, folder.Compressor, True)
 
 
@@ -301,7 +301,7 @@ Public Class CompressableFolderService
 
     Public Function HasSufficientFreeSpace(folder As CompressableFolder) As Boolean
         Dim compressionAlgorithm = WOFHelper.WOFConvertCompressionLevel(folder.CompressionOptions.SelectedCompressionMode)
-        Return Core.SharedMethods.HasSufficientFreeSpaceForCompression(folder.FolderName, folder.AnalysisResults, compressionAlgorithm, GetSkipList(folder))
+        Return Core.SharedMethods.HasSufficientFreeSpaceForCompression(folder.FolderName, folder.AnalysisResults, compressionAlgorithm, GetSkipList(folder), Application.GetService(Of ISettingsService).DataFolder)
     End Function
 
     Public Function HasSufficientFreeSpaceForUncompression(folder As CompressableFolder) As Boolean
