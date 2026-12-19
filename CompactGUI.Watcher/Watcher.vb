@@ -462,7 +462,7 @@ Partial Public Class Watcher : Inherits ObservableRecipient : Implements IRecipi
 
             Dim foldersToCompress = WatchedFolders.
                 Where(Function(folder)
-                          Dim eligible = Not folder.IsDriveUnavailable AndAlso folder.DecayPercentage <> 0 AndAlso folder.CompressionLevel <> WOFCompressionAlgorithm.NO_COMPRESSION
+                          Dim eligible = Not folder.IsDriveUnavailable AndAlso (folder.DecayPercentage <> 0 OrElse folder.HasPendingFiles) AndAlso folder.CompressionLevel <> WOFCompressionAlgorithm.NO_COMPRESSION
                           Dim recentlyModified = folder.LastSystemModifiedDate > recentThresholdDate AndAlso Not runAll
                           If eligible AndAlso recentlyModified Then
                               WatcherLog.SkippingRecentlyModifiedFolder(_logger, folder.DisplayName)
@@ -490,7 +490,7 @@ Partial Public Class Watcher : Inherits ObservableRecipient : Implements IRecipi
             watched.IsWorking = True
             Try
                 Dim analysedFiles = Await analyser.GetAnalysedFilesAsync(cToken)
-                If cToken <> Nothing AndAlso cToken.IsCancellationRequested Then Return False
+                If analysedFiles Is Nothing OrElse cToken.IsCancellationRequested Then Return False
 
                 watched.LastCheckedDate = DateTime.Now
                 watched.LastCheckedSize = analyser.CompressedBytes
@@ -513,6 +513,7 @@ Partial Public Class Watcher : Inherits ObservableRecipient : Implements IRecipi
                     End If
                 End If
 
+                watched.CheckPendingFiles(analysedFiles, _DataFolder)
                 watched.HasTargetChanged = False
             Catch ex As OperationCanceledException
                 Return False

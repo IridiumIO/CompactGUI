@@ -212,44 +212,59 @@ public static class SharedMethods
 
     }
 
-    public static bool HasSufficientFreeSpaceForCompression(string workingDirectory, IEnumerable<AnalysedFileDetails> analysedFiles, WOFCompressionAlgorithm compressionAlgorithm, IEnumerable<string> exclusionList)
+    public static bool HasCompressionCandidates(string workingDirectory, IEnumerable<AnalysedFileDetails> files,
+        WOFCompressionAlgorithm algorithm, IEnumerable<string> exclusions, DirectoryInfo? dataFolder)
     {
-        long requiredBytes;
-        if (compressionAlgorithm == WOFCompressionAlgorithm.NO_COMPRESSION)
-        {
-            long largestCandidateSize = 0;
-            requiredBytes = 0;
+        return CompressionCandidates(workingDirectory, files, algorithm, exclusions,
+            new CompressionHistory(workingDirectory, dataFolder)).Any();
+    }
 
-            foreach (AnalysedFileDetails file in analysedFiles)
-            {
-                if (file.CompressedSize >= file.UncompressedSize) continue;
-                requiredBytes += file.UncompressedSize - file.CompressedSize;
-                largestCandidateSize = Math.Max(largestCandidateSize, file.UncompressedSize);
-            }
+    internal static IEnumerable<AnalysedFileDetails> CompressionCandidates(string workingDirectory,
+        IEnumerable<AnalysedFileDetails> files, WOFCompressionAlgorithm algorithm,
+        IEnumerable<string> exclusions, CompressionHistory history)
+    {
+        uint clusterSize = GetClusterSize(workingDirectory);
+        var excluded = SkipListMatcher.GetExcludedFiles(workingDirectory, files.Select(file => file.FileName), exclusions);
+        return files.Where(file =>
+            file.CompressionMode != algorithm &&
+            file.UncompressedSize > clusterSize &&
+            !file.Attributes.HasFlag(FileAttributes.SparseFile) &&
+            !excluded.Contains(file.FileName) &&
+            (file.CompressionMode != WOFCompressionAlgorithm.NO_COMPRESSION || !history.IsUnchanged(file.FileName, algorithm)));
+    }
 
-            requiredBytes += largestCandidateSize;
-        }
-        else
-        {
-            uint clusterSize = GetClusterSize(workingDirectory);
-            var excludedFiles = SkipListMatcher.GetExcludedFiles(workingDirectory, analysedFiles.Select(file => file.FileName), exclusionList);
-            requiredBytes = analysedFiles.Where(file =>
-                    file.CompressionMode != compressionAlgorithm &&
-                    file.UncompressedSize > clusterSize &&
-                    !file.Attributes.HasFlag(FileAttributes.SparseFile) &&
-                    !excludedFiles.Contains(file.FileName))
-                .Select(file => file.UncompressedSize).DefaultIfEmpty().Max() * 2;
-        }
-
+    public static bool HasSufficientFreeSpaceForCompression(string workingDirectory, IEnumerable<AnalysedFileDetails> analysedFiles, WOFCompressionAlgorithm compressionAlgorithm, IEnumerable<string> exclusionList, DirectoryInfo? dataFolder = null)
+    {
+        long available;
         try
         {
             var root = Path.GetPathRoot(workingDirectory);
-            return !string.IsNullOrWhiteSpace(root) && requiredBytes <= new DriveInfo(root).AvailableFreeSpace;
+            if (string.IsNullOrWhiteSpace(root)) return false;
+            available = new DriveInfo(root).AvailableFreeSpace;
         }
         catch (IOException)
         {
             return false;
         }
+
+        if (compressionAlgorithm != WOFCompressionAlgorithm.NO_COMPRESSION)
+        {
+            // Only consult history for files large enough to block compression.
+            var largeFiles = analysedFiles.Where(file => file.UncompressedSize > available / 2);
+            return !largeFiles.Any() || !HasCompressionCandidates(workingDirectory, largeFiles,
+                compressionAlgorithm, exclusionList, dataFolder);
+        }
+
+        long largestCandidateSize = 0;
+        long requiredBytes = 0;
+        foreach (AnalysedFileDetails file in analysedFiles)
+        {
+            if (file.CompressedSize >= file.UncompressedSize) continue;
+            requiredBytes += file.UncompressedSize - file.CompressedSize;
+            largestCandidateSize = Math.Max(largestCandidateSize, file.UncompressedSize);
+        }
+
+        return requiredBytes + largestCandidateSize <= available;
     }
 
 

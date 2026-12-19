@@ -73,6 +73,7 @@ Use this tool to compress folders while still being able to use/run them normall
   - If you would like to contribute, Steam game results can be submitted to the online database from within CompactGUI
 - Integration into Windows Explorer context menus for easier use.
 - Analyze the status of existing folders
+- Incremental compression - repeat runs check the folder for changes. Windows tracks compressed files. CompactGUI remembers files that saved no space for the selected algorithm in `CompressionHistory` under its local data folder. Updated files are retried, even when a patch preserves the file size and last-write date. Deleting the history is safe and makes CompactGUI try those files again.
 - Background Watcher - keeps track of folders and monitors them for changes (e.g. Steam game updates) and automatically keeps them compressed in the background.
 
 <h4 align="center"><b>See the <a href="https://github.com/ImminentFate/CompactGUI/wiki/Community-Compression-Results">Wiki</a> for a list of <a href="https://github.com/ImminentFate/CompactGUI/wiki/Community-Compression-Results"><img src="https://img.shields.io/badge/12809-Games-blue.svg"></a> that have been tested from over 100,000 submissions </b></h3>

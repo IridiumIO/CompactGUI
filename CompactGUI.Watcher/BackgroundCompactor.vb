@@ -56,9 +56,9 @@ Public Class BackgroundCompactor
         If cancellationTokenSource.IsCancellationRequested OrElse analysedFiles Is Nothing Then Return False
 
         Dim bypassLowSpaceProtection = _settingsService.AppSettings.BypassLowSpaceProtection
-        If Not bypassLowSpaceProtection AndAlso Not Core.SharedMethods.HasSufficientFreeSpaceForCompression(folder, analysedFiles, compressionLevel, effectiveExclusions) Then Return False
+        If Not bypassLowSpaceProtection AndAlso Not Core.SharedMethods.HasSufficientFreeSpaceForCompression(folder, analysedFiles, compressionLevel, effectiveExclusions, _settingsService.DataFolder) Then Return False
 
-        _compactor = New Core.Compactor(folder, compressionLevel, effectiveExclusions, _compactorAnalyser, bypassLowSpaceProtection)
+        _compactor = New Core.Compactor(folder, compressionLevel, effectiveExclusions, _compactorAnalyser, bypassLowSpaceProtection, dataFolder:=_settingsService.DataFolder)
         If isCompactingPaused Then _compactor.Pause()
 
         Return Await _compactor.RunAsync()
@@ -137,10 +137,12 @@ Public Class BackgroundCompactor
             folder.LastSystemModifiedDate = DateTime.Now
 
             If analysed IsNot Nothing AndAlso analysed.Count > 0 Then
-                folder.CompressionLevel = analysed.Max(Function(file) file.CompressionMode)
+                Dim detected = analysed.Max(Function(file) file.CompressionMode)
+                If detected <> Core.WOFCompressionAlgorithm.NO_COMPRESSION Then folder.CompressionLevel = detected
             End If
 
             folder.LastCompressedDate = DateTime.Now
+            folder.HasPendingFiles = False
             folder.HasTargetChanged = False
         End Using
     End Function
